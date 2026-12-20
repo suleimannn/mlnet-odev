@@ -1,12 +1,13 @@
 ﻿// ============================================================
 // EĞİTİM PROGRAMI
-// Üç modeli de veriden eğitir, test eder ve "modeller" klasörüne kaydeder.
+// Dört modeli de veriden eğitir, test eder ve "modeller" klasörüne kaydeder.
 // Çalıştırma:  dotnet run --project src/Egitim            (hepsi)
-//              dotnet run --project src/Egitim -- araba   (sadece biri: araba | sms | atik)
+//              dotnet run --project src/Egitim -- araba   (sadece biri: araba | sms | atik | film)
 // ============================================================
 using System.Text;
 using System.Text.Json;
 using Microsoft.ML;
+using Microsoft.ML.Trainers;
 using Microsoft.ML.Vision;
 using Ortak;
 
@@ -29,6 +30,7 @@ if (File.Exists(sonucDosyasi))
 if (secim is "hepsi" or "araba") sonuclar["araba"] = ArabaEgit();
 if (secim is "hepsi" or "sms") sonuclar["sms"] = SmsEgit();
 if (secim is "hepsi" or "atik") sonuclar["atik"] = AtikEgit();
+if (secim is "hepsi" or "film") sonuclar["film"] = FilmEgit();
 
 File.WriteAllText(sonucDosyasi, JsonSerializer.Serialize(sonuclar, new JsonSerializerOptions { WriteIndented = true }));
 Console.WriteLine($"\nBitti. Modeller ve sonuçlar: {modelKlasoru}");
@@ -187,6 +189,98 @@ object AtikEgit()
 
     ml.Model.Save(model, veri.Schema, Path.Combine(modelKlasoru, "atik_model.zip"));
     return new { fotografSayisi = fotograflar.Count, dogruluk = Math.Round(m.MicroAccuracy, 3) };
+}
+
+// ------------------------------------------------------------
+// 4) FİLM ÖNERİSİ
+// ------------------------------------------------------------
+object FilmEgit()
+{
+    Baslik("4) Film önerisi (Öneri sistemi, Matrix Factorization)");
+
+    // 1. Puanları oku. Her satır: kullanıcı, film, puan (0,5 - 5 yıldız)
+    var puanlar = CsvOku(Path.Combine(veriKlasoru, "film", "ratings.csv"), ',').Skip(1)
+        .Where(s => s.Count >= 3)
+        .Select(s => new FilmPuani
+        {
+            KullaniciId = float.Parse(s[0]),
+            FilmId = float.Parse(s[1]),
+            Puan = float.Parse(s[2], System.Globalization.CultureInfo.InvariantCulture),
+        })
+        .ToList();
+    Console.WriteLine($"Puan sayısı: {puanlar.Count:N0}  (kullanıcı: {puanlar.Select(p => p.KullaniciId).Distinct().Count()}, film: {puanlar.Select(p => p.FilmId).Distinct().Count():N0})");
+
+    // 2. %80 eğitim, %20 test
+    var veri = ml.Data.LoadFromEnumerable(puanlar);
+    var bolum = ml.Data.TrainTestSplit(veri, testFraction: 0.2, seed: 42);
+
+    // 3. Pipeline: kullanıcı ve film numaralarını "anahtar"a çevir -> Matrix Factorization
+    //    Model, her kullanıcı ve her film için 32 sayılık gizli bir "zevk vektörü" öğrenir.
+    //    Tahmini puan = kullanıcının vektörü · filmin vektörü (iki vektörün çarpımlarının toplamı)
+    var secenekler = new MatrixFactorizationTrainer.Options
+    {
+        MatrixColumnIndexColumnName = "KullaniciKey",
+        MatrixRowIndexColumnName = "FilmKey",
+        LabelColumnName = "Label",
+        ApproximationRank = 32,     // vektör uzunluğu
+        NumberOfIterations = 40,
+        LearningRate = 0.05,
+        Lambda = 0.1,               // aşırı öğrenmeyi (ezberlemeyi) engelleyen ceza
+    };
+    var pipeline = ml.Transforms.Conversion.MapValueToKey("KullaniciKey", "KullaniciId")
+        .Append(ml.Transforms.Conversion.MapValueToKey("FilmKey", "FilmId"))
+        .Append(ml.Recommendation().Trainers.MatrixFactorization(secenekler));
+
+    // 4. Test verisinde ölç: model, hiç görmediği puanları ne kadar yakın tahmin ediyor?
+    var testModeli = pipeline.Fit(bolum.TrainSet);
+    var m = ml.Regression.Evaluate(testModeli.Transform(bolum.TestSet));
+    Console.WriteLine($"Ortalama hata (MAE): {m.MeanAbsoluteError:F2} yıldız");
+    Console.WriteLine($"RMSE: {m.RootMeanSquaredError:F2} yıldız");
+
+    // 5. Ölçtükten sonra son modeli tüm verilerle eğitiyoruz (öneride daha çok bilgi kullansın)
+    var model = pipeline.Fit(veri);
+    ml.Model.Save(model, veri.Schema, Path.Combine(modelKlasoru, "film_model.zip"));
+
+    // 6. Arayüzdeki film listesi: yeterince puan almış filmler (az puanlı filmlerin vektörü güvenilmez)
+    var istatistik = puanlar.GroupBy(p => (int)p.FilmId).ToDictionary(g => g.Key, g => (sayi: g.Count(), ort: g.Average(p => p.Puan)));
+    var filmler = CsvOku(Path.Combine(veriKlasoru, "film", "movies.csv"), ',').Skip(1)
+        .Where(s => s.Count == 3 && istatistik.TryGetValue(int.Parse(s[0]), out var i) && i.sayi >= 10)
+        .Select(s =>
+        {
+            var (ad, yil) = FilmAdiniDuzenle(s[1]);
+            var i = istatistik[int.Parse(s[0])];
+            return new FilmBilgisi
+            {
+                Id = int.Parse(s[0]), Ad = ad, Yil = yil, Turler = FilmTurleri.Cevir(s[2]),
+                PuanSayisi = i.sayi, OrtalamaPuan = (float)Math.Round(i.ort, 2),
+            };
+        })
+        .OrderByDescending(f => f.PuanSayisi)
+        .ToList();
+    File.WriteAllText(Path.Combine(modelKlasoru, "film_listesi.json"),
+        JsonSerializer.Serialize(filmler, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+    Console.WriteLine($"Arayüzde seçilebilecek film (en az 10 puan almış): {filmler.Count:N0}");
+
+    return new
+    {
+        puanSayisi = puanlar.Count,
+        kullaniciSayisi = puanlar.Select(p => p.KullaniciId).Distinct().Count(),
+        filmSayisi = puanlar.Select(p => p.FilmId).Distinct().Count(),
+        ortalamaHata = Math.Round(m.MeanAbsoluteError, 3),
+        rmse = Math.Round(m.RootMeanSquaredError, 3),
+    };
+}
+
+// "Matrix, The (1999)" -> ("The Matrix", 1999)
+static (string ad, int yil) FilmAdiniDuzenle(string baslik)
+{
+    var yil = 0;
+    var e = System.Text.RegularExpressions.Regex.Match(baslik.Trim(), @"^(.*)\s+\((\d{4})\)$");
+    if (e.Success) { baslik = e.Groups[1].Value.Trim(); yil = int.Parse(e.Groups[2].Value); }
+    // Sondaki ", The" / ", A" / ", An" başa alınır (parantezli alternatif adlardan önce olabilir)
+    var t = System.Text.RegularExpressions.Regex.Match(baslik, @"^(.*?), (The|A|An|Les|La|Le|Il|Das|Der|Die|El)(\s*\(.*\))?$");
+    if (t.Success) baslik = $"{t.Groups[2].Value} {t.Groups[1].Value}{t.Groups[3].Value}";
+    return (baslik.Trim(), yil);
 }
 
 // ------------------------------------------------------------

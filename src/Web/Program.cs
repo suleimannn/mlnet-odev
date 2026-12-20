@@ -1,4 +1,4 @@
-// ============================================================
+﻿// ============================================================
 // WEB ARAYÜZÜ
 // Eğitilmiş modelleri (modeller/*.zip) yükler ve tarayıcıdan denemeyi sağlar.
 // Çalıştırma: dotnet run --project src/Web   ->  http://localhost:5080
@@ -38,6 +38,11 @@ var ml = new MLContext();
 var araba = new ModelTutucu<PredictionEngine<ArabaIlani, ArabaTahmini>>(() => Yukle<ArabaIlani, ArabaTahmini>("araba_model.zip"));
 var sms = new ModelTutucu<PredictionEngine<SmsMesaji, SmsTahmini>>(() => Yukle<SmsMesaji, SmsTahmini>("sms_model.zip"));
 var atik = new ModelTutucu<PredictionEngine<AtikFotografi, AtikTahmini>>(() => Yukle<AtikFotografi, AtikTahmini>("atik_model.zip"));
+var film = new ModelTutucu<FilmOnerici>(() =>
+{
+    var dosyalar = new[] { "film_model.zip", "film_listesi.json" }.Select(d => Path.Combine(modelKlasoru, d)).ToArray();
+    return dosyalar.All(File.Exists) ? new FilmOnerici(ml, dosyalar[0], dosyalar[1]) : null;
+});
 
 app.MapGet("/api/sonuclar", () => Dosya("sonuclar.json"));
 app.MapGet("/api/araba/secenekler", () => Dosya("araba_secenekler.json"));
@@ -90,6 +95,18 @@ app.MapPost("/api/atik/tahmin", async (HttpRequest istek) =>
     }
 });
 
+// Arayüzdeki arama kutusu için film listesi (en az 10 puan almış ~2.250 film)
+app.MapGet("/api/film/liste", () => film.Value is { } f ? Results.Ok(f.Filmler) : ModelYok("film"));
+
+// Yeni kullanıcı: seçtiği filmler ve verdiği puanlar -> öneriler
+app.MapPost("/api/film/oner", (FilmSecimi[] secimler) =>
+{
+    if (film.Value is not { } f) return ModelYok("film");
+    var gecerli = secimler.Where(s => s.Puan is >= 0.5f and <= 5f).Select(s => (s.FilmId, s.Puan)).ToList();
+    if (gecerli.Count == 0) return Results.BadRequest(new { hata = "En az bir film seçip puan verin." });
+    return Results.Ok(f.Oner(gecerli));
+});
+
 app.Run();
 
 // ------------------------------------------------------------
@@ -126,3 +143,6 @@ class ModelTutucu<T> where T : class
     private readonly object _kilit = new();
     public T? Value { get { lock (_kilit) return _deger ??= yukleyici(); } }
 }
+
+/// <summary>Arayüzden gelen tek seçim: film ve kullanıcının verdiği puan.</summary>
+record FilmSecimi(int FilmId, float Puan);

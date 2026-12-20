@@ -26,6 +26,7 @@ Write-Host 'Kaynak kod zip yapılıyor...'
 $kod = Join-Path $kok 'paket\MlOdev-KaynakKod'
 New-Item -ItemType Directory -Force $kod | Out-Null
 foreach ($d in 'MlOdev.sln','README.md','SUNUM.md','CALISMA.md','veri-indir.ps1') { Copy-Item (Join-Path $kok $d) $kod }
+Copy-Item (Join-Path $kok 'docs') $kod -Recurse   # README'deki ekran görüntüsü
 New-Item -ItemType Directory -Force (Join-Path $kod 'modeller') | Out-Null
 Get-ChildItem (Join-Path $kok 'modeller') -File | Where-Object { $_.Extension -in '.zip','.json' } | Copy-Item -Destination (Join-Path $kod 'modeller')
 foreach ($p in 'Ortak','Egitim','Web') {

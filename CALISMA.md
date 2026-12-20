@@ -1,8 +1,10 @@
 # ML.NET Ödevi: Kapsamlı Çalışma Rehberi
 
-Bu rehber projeyi baştan sona anlaman için hazırlandı. Önce temel kavramlar, sonra ML.NET, sonra üç örneğin her biri, en sonda sistem analizi bakış açısı ve sorular var.
+Bu rehber projeyi baştan sona anlaman için hazırlandı. Önce temel kavramlar, sonra ML.NET, sonra dört örneğin her biri, en sonda sistem analizi bakış açısı ve sorular var.
 
-> **Çok vaktin yoksa:** 1. bölümü, kendi örneğinin bölümünü ve 8. bölümdeki soruları oku.
+> **Çok vaktin yoksa:** 1. bölümü, kendi örneğinin bölümünü ve 9. bölümdeki soruları oku.
+>
+> **Finalde eklenen:** 4. örnek, film öneri sistemi (6. bölüm).
 
 ---
 
@@ -13,10 +15,11 @@ Bu rehber projeyi baştan sona anlaman için hazırlandı. Önce temel kavramlar
 3. [Örnek 1: İkinci el araba fiyatı (Regresyon)](#3-örnek-1-ikinci-el-araba-fiyatı-regresyon)
 4. [Örnek 2: Spam SMS (İkili sınıflandırma)](#4-örnek-2-spam-sms-ikili-sınıflandırma)
 5. [Örnek 3: Atık türü (Görüntü sınıflandırma)](#5-örnek-3-atık-türü-görüntü-sınıflandırma)
-6. [Başarı ölçüleri sözlüğü](#6-başarı-ölçüleri-sözlüğü)
-7. [Sistem analizi bakış açısı](#7-sistem-analizi-bakış-açısı)
-8. [Olası sorular ve cevapları](#8-olası-sorular-ve-cevapları)
-9. [Kendini test et](#9-kendini-test-et)
+6. [Örnek 4: Film önerisi (Öneri sistemi)](#6-örnek-4-film-önerisi-öneri-sistemi)
+7. [Başarı ölçüleri sözlüğü](#7-başarı-ölçüleri-sözlüğü)
+8. [Sistem analizi bakış açısı](#8-sistem-analizi-bakış-açısı)
+9. [Olası sorular ve cevapları](#9-olası-sorular-ve-cevapları)
+10. [Kendini test et](#10-kendini-test-et)
 
 ---
 
@@ -101,8 +104,9 @@ Bunu anlamak için verinin **%20'sini ayırıp** modele hiç göstermiyoruz. Rak
 ```
 mlnet-odev/
 ├── src/Ortak/Modeller.cs    → Modele giren ve çıkan veri sınıfları (ArabaIlani, SmsMesaji...)
-├── src/Egitim/Program.cs    → Üç modelin eğitimi ve testi (ASIL ML.NET KODU)
+├── src/Egitim/Program.cs    → Dört modelin eğitimi ve testi (ASIL ML.NET KODU)
 ├── src/Web/Program.cs       → Modelleri yükleyip tahmin yapan web sunucusu
+├── src/Web/FilmOnerici.cs   → Film modelinin vektörleriyle öneri yapan sınıf (4. örnek)
 ├── src/Web/wwwroot/index.html → Tarayıcıda görünen arayüz
 ├── modeller/                → Eğitilmiş modeller (.zip) ve sonuçlar (sonuclar.json)
 └── data/                    → Ham veriler (GitHub'da yok, veri-indir.ps1 ile iner)
@@ -335,7 +339,88 @@ var pipeline = ml.Transforms.Conversion.MapValueToKey("Label", "Sinif")      // 
 
 ---
 
-## 6. Başarı ölçüleri sözlüğü
+## 6. Örnek 4: Film önerisi (Öneri sistemi)
+
+> Bu örnek finalde eklendi. Diğer üçünden farkı: tek bir şeyi tahmin etmiyor, **kişiye göre sıralama** yapıyor.
+
+### Problem
+Sevdiğin birkaç filmi seçiyorsun, sistem sana daha önce seçmediğin filmler arasından sevebileceklerini öneriyor. Netflix, YouTube, Spotify ve Trendyol'daki "bunu da beğenebilirsin" kısımları aynı fikre dayanıyor.
+
+### Veri
+**MovieLens (ml-latest-small)**: Minnesota Üniversitesi'nin (GroupLens) yayınladığı, öneri sistemleri için en çok kullanılan veri seti.
+- 610 kişinin 9.568 filme verdiği **99.979 puan** (0,5 ile 5 yıldız arası).
+- Her satır: `kullanıcı numarası, film numarası, puan`. Filmin türü ya da konusu modele **verilmiyor**, model sadece "kim neye kaç verdi" bilgisini görüyor.
+- Filmler 2018'e kadar. Adları orijinal (İngilizce).
+- Puan dosyası Microsoft'un ML.NET örnek reposundan, film adları aynı veri setinin temiz bir kopyasından indi (Microsoft'un kopyasında "Léon" gibi aksanlı adlar bozuktu).
+
+### Asıl fikir: Matrix Factorization
+Bütün puanları dev bir tablo gibi düşün: satırlar filmler, sütunlar kişiler. Bu tablonun **%98'i boş**, çünkü her kişi filmlerin çok küçük bir kısmını izlemiş.
+
+Matrix Factorization her filme ve her kişiye **32 sayılık bir vektör** öğrenir. Bir kişinin bir filme vereceği puan = kişinin vektörü ile filmin vektörünün çarpımı (karşılıklı sayıları çarpıp toplamak). Model bu vektörleri, bilinen puanları en iyi tahmin edecek şekilde ayarlar.
+
+Kimse modele "bu film aksiyon, bu animasyon" demedi. Ama aynı kişiler tarafından sevilen filmler **kendiliğinden** birbirine yakın vektörler alıyor. Yani model türleri, tarzları kendisi keşfediyor. Bu yönteme **işbirlikçi filtreleme (collaborative filtering)** de denir: "Senin gibi zevki olanlar bunu da sevdi."
+
+### Pipeline (kod)
+
+```csharp
+var pipeline = ml.Transforms.Conversion.MapValueToKey("KullaniciKey", "KullaniciId")
+    .Append(ml.Transforms.Conversion.MapValueToKey("FilmKey", "FilmId"))
+    .Append(ml.Recommendation().Trainers.MatrixFactorization(secenekler));
+```
+
+1. **MapValueToKey:** kullanıcı ve film numaralarını tablonun satır/sütun sırasına çevirir (1, 2, 3...). Film numaraları 1'den 193609'a kadar dağınık, model sıralı numara istiyor.
+2. **MatrixFactorization:** vektörleri öğrenir. Ayarlar:
+   - `ApproximationRank = 32` → vektör uzunluğu
+   - `NumberOfIterations = 40` → veri üzerinden 40 tur geçer
+   - `Lambda = 0,1` → ezberlemeyi engelleyen ceza (vektörler aşırı büyümesin)
+
+Bu örnek için ayrı bir NuGet paketi gerekiyor: `Microsoft.ML.Recommender`.
+
+### Sonuçlar (test verisinde, yaklaşık 20.000 puan)
+
+| Ölçü | Değer | Anlamı |
+|---|---|---|
+| **Ortalama hata (MAE)** | **0,68 yıldız** | Modelin hiç görmediği bir puanı ortalama 0,68 yıldız farkla tahmin ediyor |
+| **RMSE** | **0,87 yıldız** | Büyük hataları daha çok cezalandıran ölçü. Bu veri seti için tipik değer 0,85-0,90 |
+
+Ölçtükten sonra son model **tüm** puanlarla yeniden eğitilip kaydedildi, böylece öneride daha çok bilgi kullanıyor.
+
+### Yeni kullanıcıya öneri (web tarafı)
+Sorun şu: arayüzde film seçen kişi eğitim verisinde yok, yani onun vektörü yok. Buna **soğuk başlangıç (cold start)** problemi denir. Çözümümüz (`src/Web/FilmOnerici.cs`):
+
+1. Modelin içinden her filmin öğrenilmiş vektörünü çıkarıyoruz.
+2. Bütün vektörlerin ortak kısmını (her filmde olan "genel olarak iyi film" yönünü) çıkarıyoruz. Yoksa herkese aynı klasikler önerilir.
+3. Seçtiğin her filme vektörü en çok benzeyen filmleri buluyoruz (**kosinüs benzerliği**: iki vektör aynı yöne bakıyorsa 1, alakasızsa 0, zıtsa -1).
+4. Verdiğin yıldız etkiyi belirliyor: 5 yıldız güçlü çeker, 4 hafif çeker, 3 etkisiz, 1-2 iter. **(puan - 3) × benzerlik**
+5. Üstüne küçük bir "genel beğeni" payı ekleniyor, böylece benzer ama kötü filmler öne çıkmıyor.
+6. Her önerinin yanında sebebi yazıyor: en çok hangi seçimin etkisiyle geldiği.
+
+**Neden bu yöntem?** Üç yolu 495 gerçek kullanıcıyla denedik: kişinin sevdiği filmlerden 5'ini verip, sakladığımız diğer sevdiklerinden en az biri ilk 12 öneride çıkıyor mu?
+
+| Yöntem | İsabet |
+|---|---|
+| Kişiye vektör hesaplayıp tahmini puana göre sıralamak | %56 |
+| Aynısı, genel beğeni çıkarılmış | %61 |
+| **Benzerlik + küçük genel beğeni payı (kullandığımız)** | **%75** |
+
+### Demo için örnekler
+| Seçim | İlk öneriler |
+|---|---|
+| Toy Story, Shrek, Finding Nemo | Toy Story 3, The Incredibles, Back to the Future, Monsters Inc. (araya Forrest Gump da giriyor) |
+| The Matrix, Star Wars IV, Terminator 2 | Star Wars V, Indiana Jones (Raiders of the Lost Ark), Unforgiven, Star Wars VI |
+| The Matrix (5 yıldız) + Titanic (1 yıldız) | Fight Club, In Bruges, Inglourious Basterds, The Dark Knight |
+| The Silence of the Lambs, Psycho, The Shining | Rear Window (Hitchcock), Dr. Strangelove, The Godfather II |
+
+Son örnek güzel: Titanic'e 1 yıldız verince bazı önerilerin yanında "Titanic filmini sevmediğin için" yazıyor.
+
+### Sınırlar
+- Model sadece en az 20 kişinin puanladığı 1.290 filmi öneriyor (aramada en az 10 puan almış 2.248 film seçilebiliyor). Az puanlı filmin vektörü güvenilir değil.
+- 2018 sonrası filmler yok.
+- Veride çok puan alan klasikler (Forrest Gump, Shawshank) bazen her listeye girebiliyor. Popülerlik etkisi öneri sistemlerinin bilinen sorunu.
+
+---
+
+## 7. Başarı ölçüleri sözlüğü
 
 ### Regresyon için
 
@@ -359,29 +444,31 @@ var pipeline = ml.Transforms.Conversion.MapValueToKey("Label", "Sinif")      // 
 
 ---
 
-## 7. Sistem analizi bakış açısı
+## 8. Sistem analizi bakış açısı
 
 Ders **Sistem Analizi** olduğu için projeyi bir sistem olarak da anlatabilmelisin.
 
 ### Sistemin amacı
-ML.NET kütüphanesinin üç farklı makine öğrenmesi görevini (regresyon, ikili sınıflandırma, görüntü sınıflandırma) gerçek Türkçe/yerel verilerle uygulamak ve sonuçları bir web arayüzünden denenebilir hale getirmek.
+ML.NET kütüphanesinin dört farklı makine öğrenmesi görevini (regresyon, ikili sınıflandırma, görüntü sınıflandırma, öneri sistemi) gerçek Türkçe/yerel verilerle uygulamak ve sonuçları bir web arayüzünden denenebilir hale getirmek.
 
 ### Kullanıcılar (aktörler)
 | Aktör | Ne yapar |
 |---|---|
-| **Son kullanıcı** | Arayüzden bilgi/mesaj/fotoğraf girer, tahmini görür |
+| **Son kullanıcı** | Arayüzden bilgi/mesaj/fotoğraf girer ya da film seçer, tahmini ya da öneriyi görür |
 | **Geliştirici / analist** | Veriyi hazırlar, modeli eğitir, sonuçları değerlendirir |
 
 ### Kullanım senaryoları (use case)
 1. **Araba fiyatı tahmin et:** kullanıcı marka, seri, yıl, km vb. seçer → sistem tahmini fiyatı gösterir.
 2. **SMS kontrol et:** kullanıcı mesaj yazar → sistem spam/normal sonucunu ve olasılığını gösterir.
 3. **Atık türünü bul:** kullanıcı fotoğraf yükler → sistem atık türünü ve her sınıfın olasılığını gösterir.
-4. **Modelleri yeniden eğit:** geliştirici eğitim programını çalıştırır → yeni modeller ve başarı sonuçları kaydedilir.
+4. **Film önerisi al:** kullanıcı sevdiği filmleri arar, seçer ve yıldız verir → sistem 12 film önerir, her birinin yanında sebebini yazar.
+5. **Modelleri yeniden eğit:** geliştirici eğitim programını çalıştırır → yeni modeller ve başarı sonuçları kaydedilir.
 
 ### Fonksiyonel gereksinimler
 - Sistem araba özelliklerinden fiyat tahmini yapmalı.
 - Sistem bir SMS metninin spam olup olmadığını olasılığıyla birlikte söylemeli.
 - Sistem yüklenen fotoğraftaki atığı 6 sınıftan birine ayırmalı.
+- Sistem seçilen filmlere ve verilen puanlara göre, seçilmemiş filmlerden öneri yapmalı ve önerinin sebebini göstermeli.
 - Sistem her modelin test başarısını arayüzde göstermeli.
 - Sistem geçersiz girişlerde (boş mesaj, resim olmayan dosya) anlaşılır hata mesajı vermeli.
 
@@ -401,7 +488,7 @@ ML.NET kütüphanesinin üç farklı makine öğrenmesi görevini (regresyon, ik
 [Eğitim programı] ── temizleme → %80/%20 bölme → pipeline → Fit → değerlendirme
         │
         ▼
-[Model dosyaları: araba_model.zip, sms_model.zip, atik_model.zip + sonuclar.json]
+[Model dosyaları: araba_model.zip, sms_model.zip, atik_model.zip, film_model.zip + sonuclar.json]
         │
         ▼
 [Web sunucusu] ◄── istek (JSON / fotoğraf) ── [Tarayıcı / kullanıcı]
@@ -416,12 +503,15 @@ ML.NET kütüphanesinin üç farklı makine öğrenmesi görevini (regresyon, ik
 | `/api/araba/secenekler` | GET | Açılır listeler için marka/seri listesi |
 | `/api/sms/tahmin` | POST | Mesajı alır, spam sonucunu döner |
 | `/api/atik/tahmin` | POST | Fotoğrafı alır, atık türünü döner |
+| `/api/film/liste` | GET | Arama kutusu için film listesi (en az 10 puan almış ~2.250 film) |
+| `/api/film/oner` | POST | Seçilen filmleri ve puanları alır, 12 öneri döner |
 | `/api/sonuclar` | GET | Modellerin test başarılarını döner |
 
 ### Kısıtlar ve sınırlamalar
 - **Araba verisi 2020'den.** Fiyatlar bugünün piyasasını yansıtmaz.
 - **Atık modeli** sade zeminde tek nesneye göre eğitildi. Karışık ve kalabalık fotoğraflarda zorlanır.
 - **Atık modeli** sadece 6 sınıfı bilir. Alakasız bir fotoğrafta da bunlardan birini seçer.
+- **Film modeli** 2018'e kadarki filmleri biliyor ve yeni bir film eklemek için yeniden eğitim gerekir.
 - **SMS modeli** sadece 2021'e kadarki spam kalıplarını biliyor. Yeni tür dolandırıcılık mesajları gelirse güncellenmesi gerekir.
 
 ### Geliştirme fikirleri
@@ -432,7 +522,7 @@ ML.NET kütüphanesinin üç farklı makine öğrenmesi görevini (regresyon, ik
 
 ---
 
-## 8. Olası sorular ve cevapları
+## 9. Olası sorular ve cevapları
 
 ### Genel
 **ML.NET'i neden seçtiniz, Python varken?**
@@ -486,6 +576,22 @@ Model sadece 6 sınıfı bildiği için yine birini seçer, ama olasılıklar d�
 **Eğitim ne kadar sürdü?**
 Birkaç dakika. En uzun kısım fotoğrafları ResNet'ten bir kere geçirip özelliklerini çıkarmak. Sonraki eğitim turları hızlı.
 
+### Film önerisi
+**Model filmin türünü biliyor mu?**
+Hayır. Modele sadece "kim, hangi filme, kaç puan verdi" bilgisi verildi. Animasyonların birbirine yakın çıkması, aynı kişilerin onları sevmesinden geliyor. Türleri ekranda sadece bilgi olarak gösteriyoruz.
+
+**Matrix Factorization neden "matris ayrıştırma"?**
+Puan tablosu (film × kişi) iki küçük tablonun çarpımı gibi yazılıyor: film vektörleri tablosu × kişi vektörleri tablosu. Büyük ve boş tabloyu iki küçük ve dolu tabloya ayırıyoruz.
+
+**Benim zevkimi nereden biliyor, ben veri setinde yokum?**
+Bilmiyor, o yüzden seçtiğin filmlere benzeyen filmleri buluyor. Seçtiğin filmlerin vektörleri senin zevkini temsil ediyor. Buna soğuk başlangıç problemi denir.
+
+**Ortalama hata 0,68 yıldız iyi mi?**
+Puanlar 0,5 ile 5 arasında ve insanlar aynı filme bile farklı günlerde farklı puan verebiliyor. Bu veri setinde iyi modeller 0,65-0,70 civarında çıkıyor, yani beklenen seviyede.
+
+**Neden her listede Forrest Gump çıkıyor?**
+Çok kişi izleyip sevdiği için vektörü birçok filme yakın. Bu "popülerlik etkisi" öneri sistemlerinin bilinen sorunu. Genel beğeni yönünü çıkararak azalttık ama tamamen yok olmuyor.
+
 ### Teknik
 **Okul bilgisayarında nasıl çalışıyor?**
 .NET'i de içinde taşıyan, kurulum gerektirmeyen bir paket hazırladık (self-contained publish). `BASLAT.bat` dosyasına çift tıklamak yetiyor.
@@ -495,7 +601,7 @@ Okul bilgisayarları .NET 7 kullanıyor. ML.NET 3.0.1, .NET 7'yi destekleyen sü
 
 ---
 
-## 9. Kendini test et
+## 10. Kendini test et
 
 Cevapları kapatıp kendini dene. Cevaplar bu rehberin içinde.
 
@@ -513,3 +619,6 @@ Cevapları kapatıp kendini dene. Cevaplar bu rehberin içinde.
 12. Projenin iki fonksiyonel ve iki fonksiyonel olmayan gereksinimini söyle.
 13. Modeller eğitildikten sonra nerede saklanıyor ve web uygulaması onları nasıl kullanıyor?
 14. Araba fiyatları neden düşük çıkıyor ve bu nasıl düzeltilir?
+15. Matrix Factorization her film ve kişi için ne öğreniyor? Tahmini puan nasıl hesaplanıyor?
+16. Soğuk başlangıç (cold start) problemi nedir, biz nasıl çözdük?
+17. Film örneğinde 1 yıldız verilen film öneriyi nasıl etkiliyor?

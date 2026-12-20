@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ML.NET ile 3 Örnek</title>
+<title>ML.NET ile 4 Örnek</title>
 <style>
   :root {
     --zemin: #f6f5f1; --kart: #ffffff; --yazi: #1d1d1b; --soluk: #6b6a65; --cizgi: #e3e1da;
@@ -60,19 +60,45 @@
   .cubuk .ic { height: 8px; background: var(--cizgi); border-radius: 4px; overflow: hidden; margin-top: 3px; }
   .cubuk .ic div { height: 100%; background: var(--vurgu); }
   .not { font-size: 13px; color: var(--soluk); margin-top: 10px; }
+
+  /* Film önerisi */
+  .arama { position: relative; }
+  .liste {
+    position: absolute; left: 0; right: 0; top: 100%; margin-top: 4px; background: #fff; border: 1px solid var(--cizgi);
+    border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.08); z-index: 5; display: none; max-height: 320px; overflow-y: auto;
+  }
+  .liste.acik { display: block; }
+  .liste div { padding: 9px 12px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; }
+  .liste div:hover, .liste div.secili { background: var(--vurgu-acik); }
+  .liste small { color: var(--soluk); white-space: nowrap; }
+  .secimler { margin-top: 14px; }
+  .secim { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--cizgi); }
+  .secim .ad { flex: 1; min-width: 0; }
+  .secim .ad small { color: var(--soluk); }
+  .yildiz { display: flex; }
+  .yildiz button { background: none; border: none; font-size: 20px; padding: 0 2px; cursor: pointer; color: var(--cizgi); line-height: 1; }
+  .yildiz button.dolu { color: #d9a21b; }
+  .sil { background: none; border: none; color: var(--soluk); font-size: 18px; cursor: pointer; padding: 0 4px; }
+  .bos { color: var(--soluk); font-size: 14px; padding: 10px 0; }
+  .oneriler { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-top: 20px; }
+  .oneri { border: 1px solid var(--cizgi); border-radius: 10px; padding: 14px 16px; background: #fff; }
+  .oneri b { display: block; margin-bottom: 4px; }
+  .oneri .tur { font-size: 13px; color: var(--soluk); }
+  .oneri .sebep { font-size: 13px; color: var(--vurgu); margin-top: 8px; }
 </style>
 </head>
 <body>
 <div class="sayfa">
   <header>
-    <h1>ML.NET ile 3 farklı makine öğrenmesi örneği</h1>
-    <p>Sayı tahmini, metin sınıflandırma ve görüntü sınıflandırma. Hepsi C# ve ML.NET ile.</p>
+    <h1>ML.NET ile 4 farklı makine öğrenmesi örneği</h1>
+    <p>Sayı tahmini, metin sınıflandırma, görüntü sınıflandırma ve öneri sistemi. Hepsi C# ve ML.NET ile.</p>
   </header>
 
   <nav>
     <button class="aktif" data-bolum="araba">1. Araba fiyatı</button>
     <button data-bolum="sms">2. Spam SMS</button>
     <button data-bolum="atik">3. Atık türü</button>
+    <button data-bolum="film">4. Film önerisi</button>
   </nav>
 
   <!-- ===================== ARABA ===================== -->
@@ -129,6 +155,31 @@
       <div class="onizleme" id="onizleme"></div>
     </div>
   </section>
+
+  <!-- ===================== FİLM ===================== -->
+  <section id="film" class="bolum">
+    <p class="aciklama"><b>Öneri sistemi (Matrix Factorization):</b> sevdiğin birkaç filmi seç, sana yenilerini önersin.
+      Model 610 kişinin 9.500 filme verdiği 100.000 puandan her film için bir "zevk vektörü" öğrendi.
+      Aynı kişilerin sevdiği filmler birbirine yakın vektörler alır. Senin seçtiklerine en yakın filmler önerilir.</p>
+    <div class="metrikler" id="film-metrik"></div>
+    <div class="kart">
+      <label>Film ara (orijinal adıyla, 2018'e kadar)</label>
+      <div class="arama">
+        <input id="film-ara" placeholder="Örneğin: Matrix, Toy Story, Titanic..." autocomplete="off">
+        <div class="liste" id="film-liste"></div>
+      </div>
+      <div class="ornekler" id="film-ornekler">
+        <button data-filmler="Toy Story|Shrek|Finding Nemo">Animasyon seven biri</button>
+        <button data-filmler="The Matrix|Star Wars: Episode IV - A New Hope|Terminator 2: Judgment Day">Bilim kurgu seven biri</button>
+        <button data-filmler="The Silence of the Lambs|Psycho|The Shining">Gerilim seven biri</button>
+        <button data-filmler="Titanic|Pretty Woman|Notting Hill">Romantik film seven biri</button>
+      </div>
+      <div class="secimler" id="film-secimler"></div>
+      <p class="not">Yıldızlarla ne kadar sevdiğini söyle: 4-5 yıldız benzerlerini getirir, 1-2 yıldız benzerlerini uzaklaştırır.</p>
+      <button class="dugme" id="film-dugme" disabled>Film öner</button>
+      <div id="film-sonuc"></div>
+    </div>
+  </section>
 </div>
 
 <script>
@@ -154,6 +205,7 @@ const metrik = (deger, ad) => `<div class="metrik"><b>${deger}</b><span>${ad}</s
 istek("/api/sonuclar").then(s => {
   if (s.araba) $("araba-metrik").innerHTML = metrik(s.araba.r2.toLocaleString("tr-TR"), "R² (1'e yakın = iyi)") + metrik(tl(s.araba.ortalamaHataTL), "ortalama hata") + metrik(s.araba.ilanSayisi.toLocaleString("tr-TR"), "ilanla eğitildi");
   if (s.sms) $("sms-metrik").innerHTML = metrik(yuzde(s.sms.dogruluk), "doğruluk") + metrik(yuzde(s.sms.duyarlilik), "spamleri yakalama") + metrik(s.sms.mesajSayisi.toLocaleString("tr-TR"), "mesajla eğitildi");
+  if (s.film) $("film-metrik").innerHTML = metrik(s.film.ortalamaHata.toLocaleString("tr-TR", { maximumFractionDigits: 2 }) + " yıldız", "ortalama puan hatası") + metrik(s.film.puanSayisi.toLocaleString("tr-TR"), "puanla eğitildi") + metrik(s.film.kullaniciSayisi.toLocaleString("tr-TR"), "kişi");
   if (s.atik) $("atik-metrik").innerHTML = metrik(yuzde(s.atik.dogruluk), "doğruluk") + metrik(s.atik.fotografSayisi.toLocaleString("tr-TR"), "fotoğrafla eğitildi") + metrik("6", "sınıf");
 }).catch(() => {});
 
@@ -183,7 +235,7 @@ $("araba-dugme").onclick = async () => {
 };
 
 // ---------- SMS ----------
-document.querySelectorAll(".ornekler button").forEach(b => b.onclick = () => { $("mesaj").value = b.textContent; $("sms-dugme").click(); });
+document.querySelectorAll("#sms .ornekler button").forEach(b => b.onclick = () => { $("mesaj").value = b.textContent; $("sms-dugme").click(); });
 $("sms-dugme").onclick = async () => {
   const kutu = $("sms-sonuc"); kutu.className = "sonuc goster";
   try {
@@ -232,6 +284,87 @@ async function gonder(dosya) {
     </div>`;
   } catch (e) { alan.innerHTML = `<img src="${url}"><div class="hata">${e.message}</div>`; }
 }
+
+// ---------- FİLM ----------
+let filmler = [], secimler = [], vurgu = -1;
+const kucuk = s => s.toLocaleLowerCase("tr-TR").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ı/g, "i");
+const kacir = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+istek("/api/film/liste").then(l => filmler = l.map(f => ({ ...f, ara: kucuk(f.ad) })))
+  .catch(e => $("film-sonuc").innerHTML = `<p class="hata">${e.message}</p>`);
+
+function eslesenler() {
+  const q = kucuk($("film-ara").value.trim());
+  if (q.length < 2) return [];
+  const secili = new Set(secimler.map(s => s.id));
+  // Önce adı aranan kelimeyle başlayanlar, sonra içinde geçenler; her grupta en çok puan alan önce
+  const bas = [], ic = [];
+  for (const f of filmler) {
+    if (secili.has(f.id)) continue;
+    const a = f.ara.replace(/^(the|a|an) /, "");
+    if (a.startsWith(q) || f.ara.startsWith(q)) bas.push(f); else if (f.ara.includes(q)) ic.push(f);
+  }
+  return bas.concat(ic).slice(0, 8);
+}
+function listeyiGoster() {
+  const l = eslesenler(), kutu = $("film-liste");
+  vurgu = l.length ? 0 : -1;
+  kutu.innerHTML = l.map((f, i) => `<div data-id="${f.id}" class="${i === 0 ? "secili" : ""}">${kacir(f.ad)} <small>${f.yil || ""}</small></div>`).join("")
+    || ($("film-ara").value.trim().length >= 2 ? `<div style="cursor:default"><small>Bulunamadı. Orijinal (İngilizce) adıyla aramayı dene.</small></div>` : "");
+  kutu.classList.toggle("acik", kutu.innerHTML !== "");
+}
+$("film-ara").oninput = listeyiGoster;
+$("film-ara").onkeydown = e => {
+  const satirlar = [...$("film-liste").querySelectorAll("div[data-id]")];
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault(); if (!satirlar.length) return;
+    vurgu = (vurgu + (e.key === "ArrowDown" ? 1 : -1) + satirlar.length) % satirlar.length;
+    satirlar.forEach((s, i) => s.classList.toggle("secili", i === vurgu));
+  } else if (e.key === "Enter" && satirlar[vurgu]) { e.preventDefault(); filmEkle(+satirlar[vurgu].dataset.id); }
+  else if (e.key === "Escape") $("film-liste").classList.remove("acik");
+};
+$("film-liste").onmousedown = e => { const s = e.target.closest("div[data-id]"); if (s) { e.preventDefault(); filmEkle(+s.dataset.id); } };
+$("film-ara").onblur = () => $("film-liste").classList.remove("acik");
+
+function filmEkle(id, puan = 5) {
+  const f = filmler.find(x => x.id === id);
+  if (!f || secimler.some(s => s.id === id)) return;
+  secimler.push({ id, ad: f.ad, yil: f.yil, puan });
+  $("film-ara").value = ""; $("film-liste").classList.remove("acik");
+  secimleriCiz();
+}
+function secimleriCiz() {
+  $("film-secimler").innerHTML = secimler.length ? secimler.map((s, i) => `<div class="secim">
+      <div class="ad">${kacir(s.ad)} <small>${s.yil || ""}</small></div>
+      <div class="yildiz">${[1, 2, 3, 4, 5].map(n => `<button data-i="${i}" data-n="${n}" class="${n <= s.puan ? "dolu" : ""}" title="${n} yıldız">★</button>`).join("")}</div>
+      <button class="sil" data-sil="${i}" title="Çıkar">×</button></div>`).join("")
+    : `<div class="bos">Henüz film seçmedin. Yukarıdan ara ya da bir örneğe tıkla.</div>`;
+  $("film-dugme").disabled = !secimler.length;
+  $("film-sonuc").innerHTML = "";   // seçim değişti: eski öneriler artık geçerli değil
+}
+$("film-secimler").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.sil !== undefined) secimler.splice(+b.dataset.sil, 1); else secimler[+b.dataset.i].puan = +b.dataset.n;
+  secimleriCiz();
+};
+document.querySelectorAll("#film-ornekler button").forEach(b => b.onclick = () => {
+  secimler = [];
+  b.dataset.filmler.split("|").forEach(ad => { const f = filmler.find(x => x.ad === ad); if (f) filmEkle(f.id); });
+  $("film-dugme").click();
+});
+secimleriCiz();
+
+$("film-dugme").onclick = async () => {
+  const kutu = $("film-sonuc");
+  try {
+    const l = await istek("/api/film/oner", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(secimler.map(s => ({ FilmId: s.id, Puan: s.puan }))) });
+    kutu.innerHTML = `<div class="oneriler">${l.map(f => `<div class="oneri">
+        <b>${kacir(f.ad)} <span style="font-weight:400;color:var(--soluk)">${f.yil || ""}</span></b>
+        <div class="tur">${f.turler}</div>
+        <div class="tur">★ ${f.ortalama.toLocaleString("tr-TR")} ortalama · ${f.puanSayisi} kişi puanladı</div>
+        ${f.sebep ? `<div class="sebep">${kacir(f.sebep)}</div>` : ""}</div>`).join("")}</div>`;
+  } catch (e) { kutu.innerHTML = `<p class="hata">${e.message}</p>`; }
+};
 </script>
 </body>
 </html>

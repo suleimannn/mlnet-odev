@@ -70,6 +70,47 @@ public class AtikTahmini
     public float[] Score { get; set; } = Array.Empty<float>();
 }
 
+// ============================================================
+// 4) FİLM ÖNERİSİ  (Öneri sistemi = Matrix Factorization)
+// ============================================================
+
+/// <summary>Bir kullanıcının bir filme verdiği puan (0,5 - 5). Puan = öğrenilecek değer (Label).</summary>
+public class FilmPuani
+{
+    public float KullaniciId { get; set; }
+    public float FilmId { get; set; }
+
+    [ColumnName("Label")]
+    public float Puan { get; set; }
+}
+
+/// <summary>Arayüzdeki film listesi için (eğitimde film_listesi.json'a yazılır).</summary>
+public class FilmBilgisi
+{
+    public int Id { get; set; }
+    public string Ad { get; set; } = "";
+    public int Yil { get; set; }
+    public string Turler { get; set; } = "";
+    public int PuanSayisi { get; set; }
+    public float OrtalamaPuan { get; set; }
+}
+
+public static class FilmTurleri
+{
+    /// <summary>MovieLens tür adı (İngilizce) -> ekranda görünen Türkçe ad.</summary>
+    public static readonly Dictionary<string, string> Turkce = new()
+    {
+        ["Action"] = "Aksiyon", ["Adventure"] = "Macera", ["Animation"] = "Animasyon", ["Children"] = "Çocuk",
+        ["Comedy"] = "Komedi", ["Crime"] = "Suç", ["Documentary"] = "Belgesel", ["Drama"] = "Dram",
+        ["Fantasy"] = "Fantastik", ["Film-Noir"] = "Kara film", ["Horror"] = "Korku", ["IMAX"] = "IMAX",
+        ["Musical"] = "Müzikal", ["Mystery"] = "Gizem", ["Romance"] = "Romantik", ["Sci-Fi"] = "Bilim kurgu",
+        ["Thriller"] = "Gerilim", ["War"] = "Savaş", ["Western"] = "Western",
+    };
+
+    public static string Cevir(string turler) => string.Join(", ",
+        turler.Split('|').Where(t => Turkce.ContainsKey(t)).Select(t => Turkce[t]));
+}
+
 public static class AtikSiniflari
 {
     /// <summary>Klasör adı (İngilizce) -> ekranda görünen Türkçe ad.</summary>

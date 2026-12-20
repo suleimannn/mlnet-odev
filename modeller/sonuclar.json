@@ -13,5 +13,12 @@
   "atik": {
     "fotografSayisi": 2527,
     "dogruluk": 0.873
+  },
+  "film": {
+    "puanSayisi": 99979,
+    "kullaniciSayisi": 610,
+    "filmSayisi": 9568,
+    "ortalamaHata": 0.676,
+    "rmse": 0.873
   }
 }
