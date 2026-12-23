@@ -395,13 +395,16 @@ Sorun şu: arayüzde film seçen kişi eğitim verisinde yok, yani onun vektör�
 5. Üstüne küçük bir "genel beğeni" payı ekleniyor, böylece benzer ama kötü filmler öne çıkmıyor.
 6. Her önerinin yanında sebebi yazıyor: en çok hangi seçimin etkisiyle geldiği.
 
-**Neden bu yöntem?** Üç yolu 495 gerçek kullanıcıyla denedik: kişinin sevdiği filmlerden 5'ini verip, sakladığımız diğer sevdiklerinden en az biri ilk 12 öneride çıkıyor mu?
+**Neden bu yöntem?** Kullanıcıları 5 gruba böldük, her seferinde bir grubu eğitimden tamamen çıkardık. Modelin hiç görmediği bu 484 kişinin sevdiği filmlerden 5'ini verdik: diğer sevdiklerinden en az biri ilk 12 öneride çıkıyor mu?
 
 | Yöntem | İsabet |
 |---|---|
 | Kişiye vektör hesaplayıp tahmini puana göre sıralamak | %56 |
-| Aynısı, genel beğeni çıkarılmış | %61 |
-| **Benzerlik + küçük genel beğeni payı (kullandığımız)** | **%75** |
+| Aynısı, genel beğeni azaltılmış | %57 |
+| **Benzerlik + küçük genel beğeni payı (kullandığımız)** | **%70** |
+| Herkese aynı popüler filmleri önermek | %76 |
+
+Popüler filmleri çok kişi izlediği için bu ölçüde önde çıkıyorlar, ama herkes aynı listeyi görüyor. Biz kişinin seçimine göre değişen öneri istediğimiz için benzerliği kullandık.
 
 ### Demo için örnekler
 | Seçim | İlk öneriler |

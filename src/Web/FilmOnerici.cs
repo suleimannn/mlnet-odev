@@ -25,7 +25,7 @@ public class FilmOnerici
 
     // Önerilecek filmler en az bu kadar puan almış olsun (az puanlı filmin vektörü gürültülü olur)
     private const int OneriIcinEnAzPuan = 20;
-    // Benzerliğin yanına eklenen "genel beğeni" payı. 495 gerçek kullanıcıyla denendi, en iyi sonuç ~0,2.
+    // Benzerliğin yanına eklenen "genel beğeni" payı. Denenen değerler arasında 0,2 iyi sonuç verdi.
     private const float GenelBegeniPayi = 0.2f;
 
     public FilmOnerici(MLContext ml, string modelYolu, string listeYolu)

@@ -131,8 +131,9 @@ Bilmiyor. Sadece puanlardan öğrendi. Animasyonların birbirine yakın çıkmas
 Puanlar 0,5 ile 5 arasında. Bu veri setinde iyi modeller 0,65-0,70 civarında çıkıyor, yani beklenen seviyede.
 
 **Öneri yöntemini nasıl seçtiniz?**
-Üç yöntemi 495 gerçek kullanıcıyla denedik. Sevdiği 5 filmi verip, sakladığımız diğer sevdiklerinden biri ilk 12 öneride çıkıyor mu diye baktık.
-Kullandığımız yöntem %75 isabet verdi, ilk denediğimiz %56'da kalmıştı.
+Modelin eğitimde hiç görmediği 484 kişiyle denedik. Sevdiği 5 filmi verip, diğer sevdiklerinden biri ilk 12 öneride çıkıyor mu diye baktık.
+Kullandığımız yöntem %70 isabet verdi, ilk denediğimiz %56'da kalmıştı. Herkese aynı popüler filmleri önermek %76 veriyor,
+ama o zaman öneri kişiye göre değişmiyor. Biz kişinin seçimine göre değişen öneri istedik.
 
 **Model Builder kullandınız mı?**
 Hayır, kodla yazdık. Model Builder aynı işi arayüzle yapan Visual Studio aracı. Arka planda yine bu ML.NET kodlarını üretiyor.

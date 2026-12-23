@@ -1,152 +1,155 @@
-# ML.NET ile 4 Örnek
+# 🤖 ML.NET ile 4 Örnek
 
-Sistem Analizi dersi, ML.NET grubu. ML.NET'in dört farklı makine öğrenmesi görevini gerçek verilerle gösteren, tarayıcıdan denenebilen bir uygulama.
+Dört farklı makine öğrenmesi örneğinin tarayıcıdan denenebildiği bir uygulama. Araba fiyatı tahmin eder, spam SMS'i yakalar, fotoğraftan atık türünü bulur ve sevdiğiniz filmlere göre film önerir.
+
+C# ve ML.NET ile Sistem Analizi dersi projesi olarak hazırlandı.
 
 **Hazırlayan:** Süleyman Yılmaz (20251129025)
 
-> **Finalde eklenenler**
-> - **4. örnek: Film öneri sistemi (Matrix Factorization).** Sevdiğin filmleri seçip yıldız veriyorsun, sistem sana 12 film öneriyor ve her önerinin sebebini yazıyor.
-> - Bu README, projeyi baştan sona anlatacak şekilde genişletildi.
-> - Çalışma rehberine ([CALISMA.md](CALISMA.md)) ve sunum metnine ([SUNUM.md](SUNUM.md)) film örneği eklendi.
->
-> Vizede teslim edilen sürüm `vize` etiketinde duruyor: [vize sürümünü gör](../../tree/vize)
+![Film önerisi](docs/images/film.png)
 
-![Film önerisi ekranı](docs/film-onerisi.jpg)
+## Örnekler
 
-## Örnekler ve sonuçlar
+| Örnek | Ne yapar? | ML.NET görevi | Test sonucu |
+|---|---|---|---|
+| 🚗 Araba fiyatı | Özelliklerine bakıp ikinci el arabanın fiyatını tahmin eder | Regresyon | R² 0,92, ortalama hata 15.395 TL |
+| ✉️ Spam SMS | Mesajın spam olup olmadığını olasılığıyla söyler | İkili sınıflandırma | %99,3 doğruluk |
+| ♻️ Atık türü | Fotoğraftaki atığı 6 sınıftan birine ayırır | Görüntü sınıflandırma | %87,3 doğruluk |
+| 🎬 Film önerisi | Seçilen filmlere göre 12 film önerir, sebebini yazar | Öneri sistemi | Ortalama hata 0,68 yıldız |
 
-| # | Örnek | ML.NET görevi | Veri | Test sonucu |
-|---|---|---|---|---|
-| 1 | İkinci el araba fiyatı | Regresyon (sayı tahmini) | 2020 Türkiye ikinci el ilanları, 8.686 ilan ([kaynak](https://github.com/ozyuzer/turkeycarmarket)) | R² = 0,92, ortalama hata ~15 bin TL |
-| 2 | Spam SMS | İkili sınıflandırma (evet/hayır) | Türkçe SMS koleksiyonu, 4.751 mesaj (Karasoy ve Ballı, 2021) | %99,3 doğruluk |
-| 3 | Atık türü | Görüntü sınıflandırma (transfer learning) | TrashNet, 2.527 fotoğraf, 6 sınıf ([kaynak](https://github.com/garythung/trashnet)) | %87,3 doğruluk |
-| 4 | **Film önerisi** | **Öneri sistemi (Matrix Factorization)** | MovieLens, 610 kişinin 99.979 film puanı ([kaynak](https://grouplens.org/datasets/movielens/)) | Ortalama puan hatası 0,68 yıldız |
+Sonuçlar, verinin eğitimde kullanılmayan %20'lik kısmında ölçüldü.
 
-Bütün sonuçlar, modelin eğitimde **hiç görmediği** test verisinden (verinin %20'si) ölçüldü.
+**Finalde eklenenler:** Film önerisi örneği ve bu açıklama. Vizede teslim edilen sürüm [`vize` etiketinde](../../tree/vize) duruyor.
+
+## Nasıl çalışır?
+
+1. **Veri:** Ham veri okunur, hatalı kayıtlar temizlenir.
+2. **Bölme:** Verinin %80'i eğitime, %20'si teste ayrılır.
+3. **Eğitim:** Yazılar ve fotoğraflar sayıya çevrilir, model bu sayılardan öğrenir.
+4. **Test:** Model, görmediği verilerle ölçülür.
+5. **Kayıt:** Eğitilen model `.zip` dosyası olarak `modeller/` klasörüne kaydedilir.
+6. **Kullanım:** Web uygulaması bu dosyayı yükler ve tarayıcıdan gelen isteğe cevap verir.
+
+Eğitilmiş modeller projede hazır gelir, denemek için yeniden eğitmek gerekmez.
+
+## Ekran görüntüleri
+
+| Araba fiyatı | Spam SMS |
+|---|---|
+| ![Araba fiyatı](docs/images/araba.png) | ![Spam SMS](docs/images/sms.png) |
+
+| Atık türü | Film önerisi (telefon) |
+|---|---|
+| ![Atık türü](docs/images/atik.png) | <img src="docs/images/telefon.png" alt="Telefon görünümü" width="260"> |
 
 ## Örneklerin detayı
 
-### 1. İkinci el araba fiyatı (Regresyon)
-Marka, seri, model yılı, kilometre, yakıt, vites, motor hacmi, kasa tipi ve satıcıya bakarak arabanın fiyatını tahmin eder.
-Yazı olan özellikler **One-Hot Encoding** ile sayıya çevrilir, **FastTree** (art arda kurulan karar ağaçları) ile eğitilir.
-Sıfır km, hasarlı ve fiyatı hatalı ilanlar eğitimden önce temizlendi. Fiyatlar 2020 piyasasına göredir.
+**🚗 Araba fiyatı**
+- Marka, seri, yıl, kilometre, yakıt, vites, motor hacmi, kasa tipi ve satıcı bilgisini kullanır.
+- Yazılar One-Hot Encoding ile sayıya çevrilir, FastTree (art arda kurulan karar ağaçları) ile eğitilir.
+- Veri 2020 yılına ait olduğu için fiyatlar o yılın piyasasını gösterir.
 
-### 2. Spam SMS (İkili sınıflandırma)
-Bir SMS'in spam mı normal mi olduğunu ve spam olma olasılığını söyler.
-**FeaturizeText** metni kelime ve harf gruplarına göre sayılara çevirir, **SDCA lojistik regresyon** her kelimeye bir ağırlık öğrenir.
-Kesinlik %99,2, duyarlılık %99,4.
+**✉️ Spam SMS**
+- FeaturizeText mesajı kelime ve harf gruplarına göre sayıya çevirir.
+- Lojistik regresyon, hangi kelimelerin spam'e işaret ettiğini öğrenir.
 
-### 3. Atık türü (Görüntü sınıflandırma)
-Fotoğraftaki atığın karton, cam, metal, kağıt, plastik ya da diğer çöp olduğunu söyler.
-Sıfırdan eğitmek yerine milyonlarca fotoğrafla önceden eğitilmiş **ResNet** modelinin son katmanı bizim 6 sınıfımıza göre yeniden eğitildi (**transfer learning**).
+**♻️ Atık türü**
+- Sınıflar: karton, cam, metal, kağıt, plastik ve diğer çöp.
+- Önceden eğitilmiş ResNet modelinin son katmanı bu sınıflara göre yeniden eğitildi (transfer learning).
+- En iyi sonucu sade zeminde, tek nesneli fotoğraflarda verir.
 
-### 4. Film önerisi (Öneri sistemi) — finalde eklendi
-Sevdiğin birkaç filmi seçip yıldız veriyorsun, sistem daha önce seçmediğin filmlerden 12 tane öneriyor.
+**🎬 Film önerisi**
+- Matrix Factorization, 610 kişinin 99.979 puanından her film için 32 sayılık bir vektör öğrenir. Aynı kişilerin sevdiği filmlerin vektörleri birbirine benzer.
+- Filmin türü modele verilmez, model yalnızca kimin hangi filme kaç puan verdiğini görür.
+- Seçilen filmlere en çok benzeyenler önerilir. 4-5 yıldız benzer filmleri öne çıkarır, 1-2 yıldız geriye iter.
+- Veri setinde 2018'e kadarki filmler var.
 
-- **Veri:** MovieLens (ml-latest-small). Her satır sadece "kullanıcı, film, puan". Modele filmin türü ya da konusu **verilmiyor**.
-- **Algoritma:** **Matrix Factorization.** Model her filme ve her kişiye 32 sayılık bir "zevk vektörü" öğrenir. Bir kişinin bir filme vereceği puan, bu iki vektörün çarpımıdır. Aynı kişilerin sevdiği filmler kendiliğinden birbirine yakın vektörler alır (işbirlikçi filtreleme).
-- **Pipeline:** `MapValueToKey` (kullanıcı ve film numaralarını sıra numarasına çevirir) → `MatrixFactorization` (rank 32, 40 tur, lambda 0,1).
-- **Sonuç:** test verisindeki ~20 bin puanı ortalama **0,68 yıldız** hatayla tahmin ediyor (RMSE 0,87).
-- **Yeni kullanıcı sorunu (cold start):** Arayüzde film seçen kişi veri setinde yok, modelde onun vektörü yok. Çözüm olarak modelden film vektörlerini çıkarıp, seçilen filmlere **en çok benzeyen** filmleri buluyoruz (kosinüs benzerliği). 4-5 yıldız benzerlerini çeker, 1-2 yıldız iter. Her önerinin yanında hangi seçim yüzünden geldiği yazar.
-- **Yöntem seçimi:** Üç öneri yöntemi 495 gerçek kullanıcıyla denendi. Kişinin sevdiği 5 film verilip, sakladığımız diğer sevdiklerinden en az biri ilk 12 öneride çıkıyor mu diye bakıldı. Kullanılan yöntem **%75**, ilk denenen yöntem %56 isabet verdi.
+<details>
+<summary>Film önerisi nasıl test edildi?</summary>
 
-## Sistem tasarımı
+Kullanıcılar 5 gruba bölündü. Her seferinde bir grup eğitimden tamamen çıkarıldı, yani model bu kişileri hiç görmedi. Her kişinin sevdiği 5 film sisteme verildi ve sevdiği diğer filmlerden en az birinin ilk 12 öneride çıkıp çıkmadığına bakıldı (484 kişi).
 
-```
-[Ham veri: CSV / fotoğraflar]
-        │  veri-indir.ps1
-        ▼
-[Eğitim programı: src/Egitim] ── temizleme → %80/%20 bölme → pipeline → Fit → test → kaydet
-        │
-        ▼
-[modeller/: araba_model.zip, sms_model.zip, atik_model.zip, film_model.zip + sonuclar.json]
-        │
-        ▼
-[Web sunucusu: src/Web] ◄── istek (JSON / fotoğraf) ── [Tarayıcı: wwwroot/index.html]
-        │                                                   ▲
-        └──────────────── tahmin / öneri (JSON) ────────────┘
-```
+| Yöntem | İsabet |
+|---|---|
+| Tahmini puana göre sıralama (ilk deneme) | %56 |
+| **Film benzerliği (kullanılan)** | **%70** |
+| Herkese aynı popüler filmleri önerme | %76 |
 
-Eğitim ve kullanım iki ayrı program: model bir kez eğitilip `.zip` olarak kaydediliyor, web sunucusu açılırken bu dosyaları yüklüyor. Böylece arayüzü açmak için veri indirmeye ya da eğitime gerek kalmıyor.
+Popüler filmleri çok kişi izlediği için bu ölçüde önde çıkıyor, ama herkese aynı listeyi veriyor. Projede kişinin seçimine göre değişen öneriler istendiği için film benzerliği kullanıldı.
 
-**Web sunucusunun uç noktaları:**
+</details>
 
-| Adres | Yöntem | Ne yapar |
-|---|---|---|
-| `/api/araba/secenekler` | GET | Açılır listeler için marka, seri ve diğer seçenekler |
-| `/api/araba/tahmin` | POST | Araba bilgilerini alır, tahmini fiyatı döner |
-| `/api/sms/tahmin` | POST | Mesajı alır, spam sonucunu ve olasılığını döner |
-| `/api/atik/tahmin` | POST | Fotoğrafı alır, atık türünü ve her sınıfın olasılığını döner |
-| `/api/film/liste` | GET | Arama kutusu için film listesi (en az 10 puan almış 2.248 film) |
-| `/api/film/oner` | POST | Seçilen filmleri ve yıldızları alır, 12 öneriyi sebebiyle döner |
-| `/api/sonuclar` | GET | Modellerin test sonuçları |
+## Kullanılan teknolojiler
 
-## Çalıştırma
+| Alan | Teknoloji |
+|---|---|
+| Altyapı | C#, .NET 7, ASP.NET Core Minimal API |
+| Makine öğrenmesi | ML.NET 3.0.1 |
+| Tablo ve metin | FastTree, SDCA lojistik regresyon |
+| Görüntü | ML.NET Vision, TensorFlow, ResNet |
+| Öneri | Microsoft.ML.Recommender (Matrix Factorization) |
+| Arayüz | HTML, CSS, JavaScript |
 
-Proje **.NET 7** ve **ML.NET 3.0.1** ile yazıldı. Gereken tek şey .NET 7 SDK ya da daha yeni bir .NET SDK. Repoyu `git clone` ile ya da GitHub'daki **Code → Download ZIP** ile indirebilirsin.
+## Kurulum
 
-Eğitilmiş modeller repoda hazır, yani **direkt arayüzü açabilirsin**:
+Gerekenler: Visual Studio 2022 ve .NET 7 (ya da daha yeni bir .NET SDK).
 
-**Visual Studio 2022 ile:** `MlOdev.sln` dosyasını aç. **Web** projesine sağ tıklayıp **Set as Startup Project** de, sonra ▶ butonuna bas. Tarayıcı kendiliğinden açılır.
+1. Projeyi indirin:
+   ```
+   git clone https://github.com/suleimannn/mlnet-odev.git
+   ```
+2. `MlOdev.sln` dosyasını Visual Studio ile açın.
+3. **Web** projesine sağ tıklayıp **Set as Startup Project** seçin.
+4. Projeyi çalıştırın (F5). Tarayıcı kendiliğinden açılır.
 
-**Komut satırından:**
+Komut satırından çalıştırmak için `dotnet run --project src/Web` yazıp http://localhost:5080 adresini açın.
+
+<details>
+<summary>Modelleri yeniden eğitmek</summary>
+
+Ham veriler boyut ve lisans nedeniyle projede yok. Önce indirilir, sonra eğitilir:
 
 ```powershell
-dotnet run --project src/Web
+powershell -ExecutionPolicy Bypass -File veri-indir.ps1
+dotnet run --project src/Egitim
 ```
 
-Sonra tarayıcıda http://localhost:5080 adresini aç.
+Tek bir modeli eğitmek için sona adı eklenir: `dotnet run --project src/Egitim -- film` (araba, sms, atik, film).
 
-### .NET kurulu olmayan bilgisayar için paket
+</details>
 
-Kurulum gerektirmeyen bir sürüm hazırlanabilir (içinde .NET de var, hedef bilgisayarda sadece 64-bit Windows yeterli):
+<details>
+<summary>.NET kurulu olmayan bilgisayarda çalıştırmak</summary>
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File paketle.ps1
 ```
 
-`paket\MlOdev` klasörünü istediğin bilgisayara kopyala ve **BASLAT.bat** dosyasına çift tıkla. Tarayıcı kendiliğinden açılır.
+Oluşan `paket\MlOdev` klasörü 64 bit Windows bilgisayara kopyalanır ve `BASLAT.bat` dosyasına çift tıklanır.
 
-### Modelleri yeniden eğitmek istersen
+</details>
 
-Ham veriler repoda yok (boyut ve lisans nedeniyle). Önce indir, sonra eğit:
+## Proje yapısı
 
-```powershell
-powershell -ExecutionPolicy Bypass -File veri-indir.ps1
-
-# Modelleri eğit (modeller/ klasörüne kaydeder). Atık modeli birkaç dakika sürer.
-dotnet run --project src/Egitim
-
-# Sadece birini eğitmek için: araba | sms | atik | film
-dotnet run --project src/Egitim -- film
 ```
-
-## Klasörler
-
-- `data/` indirilen ham veriler (repoda yok, `veri-indir.ps1` oluşturur)
-- `src/Ortak/Modeller.cs` modele giren ve modelden çıkan veri sınıfları
-- `src/Egitim/Program.cs` dört modelin eğitimi ve testi (asıl ML.NET kodu burada)
-- `src/Web/Program.cs` tahmin yapan küçük web sunucusu
-- `src/Web/FilmOnerici.cs` film modelinin vektörleriyle öneri yapan sınıf
-- `src/Web/wwwroot/index.html` tarayıcıdaki arayüz
-- `modeller/` eğitilmiş modeller (`*.zip`), film listesi ve başarı sonuçları (`sonuclar.json`)
-- `SUNUM.md` sunumda söylenecekler ve olası sorular
-- `CALISMA.md` kapsamlı çalışma rehberi (kavramlar, her örneğin detayı, sistem analizi, sorular)
-
-## Kullanılan teknolojiler
-
-C#, .NET 7, ASP.NET Core (minimal API), ML.NET 3.0.1 (`Microsoft.ML.FastTree`, `Microsoft.ML.Vision`, `Microsoft.ML.Recommender`), TensorFlow (atık modeli için), sade HTML/CSS/JavaScript arayüz.
-
-## Sınırlar
-
-- Araba fiyatları 2020 piyasasına göre.
-- Atık modeli sade zeminde tek nesneyle eğitildi, kalabalık fotoğraflarda zorlanır. Alakasız bir fotoğrafta da 6 sınıftan birini seçer.
-- SMS modeli 2021'e kadarki spam kalıplarını biliyor.
-- Film modeli 2018'e kadarki filmleri biliyor. Sadece en az 20 kişinin puanladığı 1.290 film öneriliyor. Çok puan alan klasikler (Forrest Gump gibi) bazen her listeye girebiliyor.
+mlnet-odev/
+├── src/
+│   ├── Ortak/       Modellere giren ve çıkan veri sınıfları
+│   ├── Egitim/      Dört modelin eğitimi ve testi (asıl ML.NET kodu)
+│   └── Web/         Web sunucusu, film önerici ve arayüz
+├── modeller/        Eğitilmiş modeller ve test sonuçları
+├── docs/images/     Ekran görüntüleri
+├── CALISMA.md       Ayrıntılı anlatım ve sistem analizi
+├── SUNUM.md         Sunum metni ve olası sorular
+├── veri-indir.ps1   Ham verileri indirir
+└── paketle.ps1      Kurulumsuz paket hazırlar
+```
 
 ## Veri kaynakları
 
-- **Araba:** [turkeycarmarket](https://github.com/ozyuzer/turkeycarmarket)
-- **SMS:** Turkish SMS Collection (Karasoy ve Ballı, 2021)
-- **Atık:** [TrashNet](https://github.com/garythung/trashnet), Gary Thung ve Mindy Yang
-- **Film:** F. Maxwell Harper ve Joseph A. Konstan (2015). The MovieLens Datasets: History and Context. *ACM TiiS*. [GroupLens](https://grouplens.org/datasets/movielens/). Puanlar Microsoft'un [ML.NET örnek reposundan](https://github.com/dotnet/machinelearning-samples) indirildi.
+| Örnek | Veri |
+|---|---|
+| Araba | [turkeycarmarket](https://github.com/ozyuzer/turkeycarmarket), 8.686 ilan |
+| SMS | Turkish SMS Collection (Karasoy ve Ballı, 2021), 4.751 mesaj |
+| Atık | [TrashNet](https://github.com/garythung/trashnet), 2.527 fotoğraf |
+| Film | [MovieLens](https://grouplens.org/datasets/movielens/) (Harper ve Konstan, 2015), 99.979 puan |
